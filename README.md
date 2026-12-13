@@ -6,6 +6,40 @@
 
 ---
 
+## CheckMyHTTPS 原理與自建伺服器運作機制
+
+### 1. CheckMyHTTPS 專案檢測原理
+
+一般瀏覽器的 HTTPS 驗證僅檢查網站憑證是否由系統或瀏覽器信任的根憑證機構（Root CA）簽發。若本機或網路閘道（例如企業 SSL 檢測代理、防毒軟體 HTTPS 掃描，或遭植入惡意根憑證的環境）使用已受信任的自簽根憑證動態簽發假憑證並進行中間人攔截（MITM），瀏覽器仍會顯示連線安全。
+
+[CheckMyHTTPS](https://checkmyhttps.net/) 採用**雙視角憑證指紋比對**來偵測此類攔截：
+
+1. **用戶端採集**：瀏覽器擴充套件（或行動端 App）取得當前連線網站的 TLS 憑證鏈與葉節點憑證 `SHA-256` 指紋。
+2. **第三方伺服器查詢**：擴充套件向外部的 Check Server 發送查詢請求，提供目標網域（`host`）、埠號（`port`）與（選填）用戶端解析到的 `ip`。
+3. **獨立取證回傳**：Check Server 從另一條獨立網路路徑直接連線至目標站點，擷取其看到的憑證鏈 `SHA-256` 指紋並簽章回傳。
+4. **指紋比對判定**：用戶端驗證伺服器簽章無誤後，比對兩端看到的憑證指紋（或憑證鏈簽發者指紋）。若不一致，即提示連線可能存在中間人攔截或代理替換。
+
+### 2. 自建 Check Server 運作機制
+
+上游 `server-php/www/api.php` 接收來自擴充套件的請求後，依序執行以下處理流程：
+
+1. **API 端點與健康檢查**：
+   * `GET /api.php?info`：回傳伺服器版本與名稱並附帶簽章，供擴充套件在啟動或儲存設定時驗證公鑰與伺服器連線狀態。
+   * `GET` / `POST /api.php`：接收 `host`、`port` 與選填的 `ip` 參數以查詢目標憑證。
+2. **網域正規化與內網防護（SSRF 防護）**：
+   * 透過 PHP `intl` 擴充（`Normalizer` 與 `idn_to_ascii`）將國際化網域（IDN）正規化並轉換為 Punycode。
+   * 解析或驗證目標 IP 時，透過 `FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE` 拒絕所有私有與保留網段（回傳 `PRIVATE_HOST`），防止伺服器被利用作為內網掃描跳板；僅當目標網域列於 `$TRUSTED_HOSTS`（直連模式下的自身主機）時，才會改連 `127.0.0.1` 進行本機自我檢測。
+3. **記憶體快取（`tmpfs`）**：
+   * 若 `$use_cache = true`，伺服器會在 `/var/tmp/cmh_cache/` 以檔案快取目標網域解析出的 IP 與憑證指紋（預設 TTL 為 `21600` 秒 / 6 小時），減少重複對同一站點發起 TLS 握手。
+   * 預設 `$LOG_REQS = false`，伺服器不保存用戶端來源 IP 或瀏覽紀錄。
+4. **憑證鏈擷取**：
+   * 未命中快取時，使用 `stream_socket_client` 搭配 `SNI_enabled => true` 與目標 `host:port` 建立 TLS 連線，擷取完整 `peer_certificate_chain` 並逐層計算 `SHA-256` 指紋。
+5. **RSA-4096 回應簽章驗證**：
+   * 伺服器將回傳 JSON 欄位依序串接後，以 `/etc/cmh_key/private_key` 計算 `RSA-SHA256` 簽章並寫入 `signature` 欄位。
+   * 用戶端以預先設定的 `public_key` 驗證該簽章。即使查詢流量本身經過受監控網路或 CDN 代理，第三方亦無法在沒有私鑰的情況下偽造或竄改檢查結果（驗簽失敗會被擴充套件以 `SIGNATURE` 錯誤攔截）。
+
+---
+
 ## 與上游 Dockerfile 的架構差異
 
 相較於上游 `checkmyhttps/checkmyhttps` 專案內的 `server-php/Dockerfile`，本配置做出以下調整：
