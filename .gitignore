@@ -1,0 +1,14 @@
+# Secrets & certificates
+keys/
+origin/
+
+# Generated runtime config & downloaded upstream file
+Caddyfile
+www/api.php
+www/config.php
+www/download/public_key
+.env
+
+# OS junk
+.DS_Store
+Thumbs.db

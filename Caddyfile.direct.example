@@ -1,0 +1,9 @@
+cmh.example.com {
+    root * /var/www/cmh_api
+
+    @blocked path /config.php
+    respond @blocked 403
+
+    php_fastcgi 127.0.0.1:9000
+    file_server
+}

@@ -1,0 +1,10 @@
+cmh.example.com {
+    tls /etc/caddy/origin/cert.pem /etc/caddy/origin/key.pem
+    root * /var/www/cmh_api
+
+    @blocked path /config.php
+    respond @blocked 403
+
+    php_fastcgi php:9000
+    file_server
+}

@@ -1,0 +1,30 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: cmh-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./www:/var/www/cmh_api:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  php:
+    build: .
+    container_name: cmh-php
+    restart: unless-stopped
+    network_mode: "service:caddy"
+    depends_on:
+      - caddy
+    volumes:
+      - ./www:/var/www/cmh_api:ro
+      - ./keys:/etc/cmh_key:ro
+    tmpfs:
+      - /var/tmp/cmh_cache:size=32m,uid=82,gid=82,mode=0770
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

@@ -1,0 +1,15 @@
+<?php
+// RSA-4096 private key path inside the php container (mounted read-only outside webroot)
+$PRIVATE_KEY = '/etc/cmh_key/private_key';
+
+// Direct mode: set to your server's domain and public IP, e.g. ['cmh.example.com', '203.0.113.10']
+// Cloudflare Proxy mode: keep empty []
+$TRUSTED_HOSTS = [];
+
+// In-memory cache (backed by 32MB tmpfs in docker-compose)
+$use_cache = true;
+$path_to_cache = '/var/tmp/cmh_cache/';
+$cacheTTL = 21600; // 6 hours
+
+// Set to true only when debugging
+$LOG_REQS = false;
